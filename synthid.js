@@ -1,16 +1,29 @@
-async function getSavedMedia() {
+async function waitForMedia() {
+	const tabId = await chrome.runtime.sendMessage({ type: "whoami" });
+	const mine = (m) => m && m.tabId === tabId; // { src, pageUrl, ext, type, chunks, size, savedAt, tabId }
+
 	const { media } = await chrome.storage.local.get("media");
-	return media || null; // { src, pageUrl, ext, type, chunks, size, savedAt }
+	if (mine(media)) return media;
+
+	return new Promise((resolve) => {
+		const onChange = (changes, area) => {
+			if (area !== "local" || !mine(changes.media?.newValue)) return;
+			chrome.storage.onChanged.removeListener(onChange);
+			resolve(changes.media.newValue);
+		};
+		chrome.storage.onChanged.addListener(onChange);
+	});
 }
 
 async function readFile(media) {
-	const parts = [];
-	for (let i = 0; i < media.chunks; i++) {
-		const key = `mediaChunk${i}`;
-		const b64 = (await chrome.storage.local.get(key))[key];
-		if (b64 == null) throw new Error("saved media is incomplete");
-		parts.push(await (await fetch(`data:application/octet-stream;base64,${b64}`)).blob());
-	}
+	const keys = Array.from({ length: media.chunks }, (_, i) => `mediaChunk${i}`);
+	const stored = await chrome.storage.local.get(keys);
+	const parts = await Promise.all(
+		keys.map(async (key) => {
+			if (stored[key] == null) throw new Error("saved media is incomplete");
+			return (await fetch(`data:application/octet-stream;base64,${stored[key]}`)).blob();
+		}),
+	);
 	const kind = media.type.split("/")[0];
 	return new File(parts, `${kind}.${media.ext}`, { type: media.type });
 }
@@ -35,8 +48,7 @@ function pickInput(file) {
 }
 
 (async () => {
-	const media = await getSavedMedia();
-	if (!media) return console.log("no saved media yet");
+	const media = await waitForMedia();
 
 	const upload = async () => {
 		let file;

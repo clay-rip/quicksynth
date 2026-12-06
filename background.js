@@ -53,6 +53,10 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+	if (msg.type === "whoami") {
+		respond(sender.tab?.id ?? null);
+		return;
+	}
 	if (msg.type !== "save") return;
 	save(msg.url, sender.tab?.url).then(
 		() => respond({ ok: true }),
@@ -64,38 +68,48 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 async function save(url, pageUrl) {
 	if (url.startsWith("blob:")) {
 		throw new Error(
-			"cannot check blob urls (e.g. youtube video, livestream, screenshot, drm-protected content, etc)",
+			"cannot check blob urls (e.g. YouTube/Instagram video, livestream, drm-protected content, etc)",
 		);
 	}
 
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
 	if (Number(res.headers.get("content-length")) > MAX_BYTES) throw tooBig();
-	const blob = await res.blob();
-	if (blob.size > MAX_BYTES) throw tooBig();
-
-	const head = new Uint8Array(await blob.slice(0, 128).arrayBuffer());
-	const ext = detectExt(head, blob.type, url);
-	if (!ext) {
-		throw new Error("Unsupported file type. Supported: " + Object.keys(TYPES).join(", ").toUpperCase());
-	}
 
 	await clearSaved();
-	const chunks = Math.ceil(blob.size / CHUNK);
+	const tab = await chrome.tabs.create({ url: "https://synthid.com" });
+	let chunks = 0;
 	try {
-		for (let i = 0; i < chunks; i++) {
-			const piece = new Uint8Array(await blob.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer());
-			await chrome.storage.local.set({ [`mediaChunk${i}`]: toBase64(piece) });
+		const blob = await res.blob();
+		if (blob.size > MAX_BYTES) throw tooBig();
+
+		const head = new Uint8Array(await blob.slice(0, 128).arrayBuffer());
+		const ext = detectExt(head, blob.type, url);
+		if (!ext) {
+			throw new Error("Unsupported file type. Supported: " + Object.keys(TYPES).join(", ").toUpperCase());
 		}
+
+		chunks = Math.ceil(blob.size / CHUNK);
+		await writeChunks(blob, chunks);
 		await chrome.storage.local.set({
-			media: { src: url, pageUrl, ext, type: TYPES[ext], chunks, size: blob.size, savedAt: Date.now() },
+			media: { src: url, pageUrl, ext, type: TYPES[ext], chunks, size: blob.size, savedAt: Date.now(), tabId: tab.id },
 		});
 	} catch (err) {
+		chrome.tabs.remove(tab.id).catch(() => {});
 		await chrome.storage.local.remove(chunkKeys(chunks));
 		throw err;
 	}
+}
 
-	chrome.tabs.create({ url: "https://synthid.com" });
+async function writeChunks(blob, chunks) {
+	let inflight = Promise.resolve();
+	for (let i = 0; i < chunks; i++) {
+		const piece = new Uint8Array(await blob.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer());
+		const b64 = toBase64(piece);
+		await inflight;
+		inflight = chrome.storage.local.set({ [`mediaChunk${i}`]: b64 });
+	}
+	await inflight;
 }
 
 const tooBig = () => new Error(`File is larger than ${MAX_BYTES / 1024 / 1024} MB`);
@@ -106,6 +120,7 @@ async function clearSaved() {
 }
 
 function toBase64(bytes) {
+	if (typeof bytes.toBase64 === "function") return bytes.toBase64();
 	let binary = "";
 	for (let i = 0; i < bytes.length; i += 0x8000) {
 		binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
