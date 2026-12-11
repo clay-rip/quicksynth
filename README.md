@@ -9,6 +9,8 @@ Right-click on any image, video, or music and detect if AI was involved with its
 
 Not an official Google DeepMind product.
 
+Privacy policy: <https://clay.is-a.dev/quicksynth/PRIVACY>
+
 ---
 
 [![Available in the Chrome Web Store](https://developer.chrome.com/static/docs/webstore/branding/image/UV4C4ybeBTsZt43U4xis.png)](https://chromewebstore.google.com/detail/opnjjjhedahaiahfjjgbjhdeeanoambh/quicksynth-synthid-verifier)
