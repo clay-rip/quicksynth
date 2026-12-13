@@ -38,7 +38,7 @@ const MIME_ALIASES = {
 
 const MAX_BYTES = 100 * 1024 * 1024;
 const CHUNK = 6 * 1024 * 1024;
-const chunkKeys = (n) => Array.from({ length: n }, (_, i) => `mediaChunk${i}`);
+const chunkKeys = (tabId, n) => Array.from({ length: n }, (_, i) => `mediaChunk${tabId}_${i}`);
 
 chrome.runtime.onInstalled.addListener(() => {
 	chrome.contextMenus.create({
@@ -58,14 +58,14 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 		return;
 	}
 	if (msg.type !== "save") return;
-	save(msg.url, sender.tab?.url).then(
+	save(msg.url).then(
 		() => respond({ ok: true }),
 		(err) => respond({ ok: false, error: err?.message || String(err) }),
 	);
 	return true;
 });
 
-async function save(url, pageUrl) {
+async function save(url) {
 	if (url.startsWith("blob:")) {
 		throw new Error(
 			"cannot check blob urls (e.g. YouTube/Instagram video, livestream, drm-protected content, etc)",
@@ -76,7 +76,6 @@ async function save(url, pageUrl) {
 	if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
 	if (Number(res.headers.get("content-length")) > MAX_BYTES) throw tooBig();
 
-	await clearSaved();
 	const tab = await chrome.tabs.create({ url: "https://synthid.com" });
 	let chunks = 0;
 	try {
@@ -90,43 +89,37 @@ async function save(url, pageUrl) {
 		}
 
 		chunks = Math.ceil(blob.size / CHUNK);
-		await writeChunks(blob, chunks);
+		await writeChunks(tab.id, blob, chunks);
 		await chrome.storage.local.set({
-			media: { src: url, pageUrl, ext, type: TYPES[ext], chunks, size: blob.size, savedAt: Date.now(), tabId: tab.id },
+			[`media${tab.id}`]: { ext, type: TYPES[ext], chunks, tabId: tab.id },
 		});
 	} catch (err) {
 		chrome.tabs.remove(tab.id).catch(() => {});
-		await chrome.storage.local.remove(chunkKeys(chunks));
+		await chrome.storage.local.remove(chunkKeys(tab.id, chunks));
 		throw err;
 	}
 }
 
-async function writeChunks(blob, chunks) {
+async function writeChunks(tabId, blob, chunks) {
 	let inflight = Promise.resolve();
 	for (let i = 0; i < chunks; i++) {
 		const piece = new Uint8Array(await blob.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer());
-		const b64 = toBase64(piece);
+		const b64 = piece.toBase64();
 		await inflight;
-		inflight = chrome.storage.local.set({ [`mediaChunk${i}`]: b64 });
+		inflight = chrome.storage.local.set({ [`mediaChunk${tabId}_${i}`]: b64 });
 	}
 	await inflight;
 }
 
 const tooBig = () => new Error(`File is larger than ${MAX_BYTES / 1024 / 1024} MB`);
 
-async function clearSaved() {
-	const { media } = await chrome.storage.local.get("media");
-	await chrome.storage.local.remove(["media", "image", ...chunkKeys(media?.chunks ?? 0)]);
-}
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+	const key = `media${tabId}`;
+	const { [key]: media } = await chrome.storage.local.get(key);
+	await chrome.storage.local.remove([key, ...chunkKeys(tabId, media?.chunks ?? 0)]);
+});
 
-function toBase64(bytes) {
-	if (typeof bytes.toBase64 === "function") return bytes.toBase64();
-	let binary = "";
-	for (let i = 0; i < bytes.length; i += 0x8000) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-	}
-	return btoa(binary);
-}
+chrome.runtime.onStartup.addListener(() => chrome.storage.local.clear());
 
 function detectExt(head, mime, url) {
 	const hint = extFromMime(mime) || extFromUrl(url);

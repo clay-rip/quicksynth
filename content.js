@@ -23,8 +23,18 @@ chrome.runtime.onMessage.addListener(async (msg) => {
 	if (!res?.ok) alert("Couldn't send this to SynthID: " + (res?.error || "unknown error"));
 });
 
+function* elementsAt(root, x, y, seen = new Set()) {
+	for (const el of root.elementsFromPoint(x, y)) {
+		if (el.shadowRoot && !seen.has(el.shadowRoot)) {
+			seen.add(el.shadowRoot);
+			yield* elementsAt(el.shadowRoot, x, y, seen);
+		}
+		yield el;
+	}
+}
+
 function findMediaAt(x, y) {
-	for (const el of document.elementsFromPoint(x, y)) {
+	for (const el of elementsAt(document, x, y)) {
 		if (el instanceof HTMLImageElement) return el.currentSrc || el.src;
 
 		if (el instanceof HTMLVideoElement || el instanceof HTMLAudioElement) {
