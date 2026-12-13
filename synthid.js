@@ -5,28 +5,26 @@ async function waitForMedia() {
 	const tabId = await chrome.runtime.sendMessage({ type: "whoami" });
 	const key = `media${tabId}`;
 
-	const stored = (await chrome.storage.local.get(key))[key];
-	if (stored) return stored;
-
-	return new Promise((resolve) => {
-		const onChange = (changes, area) => {
-			if (area !== "local" || !changes[key]?.newValue) return;
+	return new Promise((resolve, reject) => {
+		const done = (media) => {
 			chrome.storage.onChanged.removeListener(onChange);
-			resolve(changes[key].newValue);
+			resolve(media);
+		};
+		const onChange = (changes, area) => {
+			if (area === "local" && changes[key]?.newValue) done(changes[key].newValue);
 		};
 		chrome.storage.onChanged.addListener(onChange);
+		chrome.storage.local.get(key).then((got) => got[key] && done(got[key]), reject);
 	});
 }
 
 async function readFile(media) {
 	const keys = chunkKeys(media);
 	const stored = await chrome.storage.local.get(keys);
-	const parts = await Promise.all(
-		keys.map(async (key) => {
-			if (stored[key] == null) throw new Error("saved media is incomplete");
-			return (await fetch(`data:application/octet-stream;base64,${stored[key]}`)).blob();
-		}),
-	);
+	const parts = keys.map((key) => {
+		if (stored[key] == null) throw new Error("saved media is incomplete");
+		return Uint8Array.fromBase64(stored[key]);
+	});
 	const kind = media.type.split("/")[0];
 	return new File(parts, `${kind}.${media.ext}`, { type: media.type });
 }
@@ -129,17 +127,26 @@ async function promptSignInIfNeeded() {
 	};
 
 	const check = () => {
+		if (!document.querySelector("input[type=file]")) return;
 		const html = document.querySelector(":has(> sid-account-avatar)")?.ariaDescribedByElements?.[0]
 			?.innerHTML;
-		if (html && !html.includes("Not signed in") && document.querySelector("input[type=file]")) {
+		if (html && !html.includes("Not signed in")) {
 			obs.disconnect();
+			clearTimeout(timer);
 			upload().catch((err) => {
 				console.error("upload failed:", err);
 				alert("QuickSynth couldn't load the file: " + err.message);
 			});
 		}
 	};
-	const obs = new MutationObserver(check);
+
+	let timer = 0;
+	const obs = new MutationObserver(() => {
+		timer ||= setTimeout(() => {
+			timer = 0;
+			check();
+		}, 150);
+	});
 	obs.observe(document.body, {
 		subtree: true,
 		childList: true,

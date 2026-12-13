@@ -19,9 +19,51 @@ chrome.runtime.onMessage.addListener(async (msg) => {
 	const url = findMediaAt(lastX, lastY);
 	if (!url) return alert("No image, video or audio found under cursor");
 
-	const res = await chrome.runtime.sendMessage({ type: "save", url });
+	let res;
+	try {
+		res = url.startsWith("blob:")
+			? await sendBlob(url)
+			: await chrome.runtime.sendMessage({ type: "save", url });
+	} catch (err) {
+		res = { ok: false, error: err?.message || String(err) };
+	}
 	if (!res?.ok) alert("Couldn't send this to SynthID: " + (res?.error || "unknown error"));
 });
+
+const MAX_BYTES = 100 * 1024 * 1024;
+const CHUNK = 6 * 1024 * 1024;
+
+async function sendBlob(url) {
+	let blob;
+	try {
+		blob = await (await fetch(url)).blob();
+	} catch {
+		return {
+			ok: false,
+			error:
+				"cannot check this blob url (e.g. YouTube/Instagram video, livestream, drm-protected content, etc)",
+		};
+	}
+	if (blob.size > MAX_BYTES)
+		return { ok: false, error: `File is larger than ${MAX_BYTES / 1024 / 1024} MB` };
+
+	const id = crypto.randomUUID();
+	const total = Math.max(1, Math.ceil(blob.size / CHUNK));
+	for (let index = 0; index < total; index++) {
+		const piece = new Uint8Array(await blob.slice(index * CHUNK, (index + 1) * CHUNK).arrayBuffer());
+		const res = await chrome.runtime.sendMessage({
+			type: "blob-chunk",
+			id,
+			index,
+			total,
+			url,
+			mime: blob.type,
+			data: piece.toBase64(),
+		});
+		if (!res?.ok) return res;
+	}
+	return { ok: true };
+}
 
 function* elementsAt(root, x, y, seen = new Set()) {
 	for (const el of root.elementsFromPoint(x, y)) {
@@ -33,8 +75,11 @@ function* elementsAt(root, x, y, seen = new Set()) {
 	}
 }
 
+// inspired by the behaviour of Image Max URL: https://github.com/qsniyg/maxurl
 function findMediaAt(x, y) {
-	for (const el of elementsAt(document, x, y)) {
+	const stack = [...elementsAt(document, x, y)];
+
+	for (const el of stack) {
 		if (el instanceof HTMLImageElement) return el.currentSrc || el.src;
 
 		if (el instanceof HTMLVideoElement || el instanceof HTMLAudioElement) {
@@ -45,7 +90,10 @@ function findMediaAt(x, y) {
 
 		const a = el.closest("a[href]");
 		if (a instanceof HTMLAnchorElement && MEDIA_EXT.test(a.pathname)) return a.href;
+	}
 
+	// last resort
+	for (const el of stack) {
 		const bg = getComputedStyle(el).backgroundImage;
 		const m = bg && bg.match(/url\((['"]?)(.*?)\1\)/);
 		if (m) return new URL(m[2], location.href).href;

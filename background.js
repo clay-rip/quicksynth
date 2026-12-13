@@ -48,8 +48,17 @@ chrome.runtime.onInstalled.addListener(() => {
 	});
 });
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-	chrome.tabs.sendMessage(tab.id, { type: "grab" }, { frameId: info.frameId });
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+	try {
+		await chrome.tabs.sendMessage(tab.id, { type: "grab" }, { frameId: info.frameId });
+	} catch {
+		chrome.scripting
+			.executeScript({
+				target: { tabId: tab.id },
+				func: () => alert("Reload this page, then try QuickSynth again."),
+			})
+			.catch(() => {});
+	}
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
@@ -57,29 +66,66 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 		respond(sender.tab?.id ?? null);
 		return;
 	}
-	if (msg.type !== "save") return;
-	save(msg.url).then(
+	const job =
+		msg.type === "save" ? save(msg.url) : msg.type === "blob-chunk" ? receiveBlobChunk(msg) : null;
+	if (!job) return;
+	job.then(
 		() => respond({ ok: true }),
 		(err) => respond({ ok: false, error: err?.message || String(err) }),
 	);
 	return true;
 });
 
-async function save(url) {
-	if (url.startsWith("blob:")) {
-		throw new Error(
-			"cannot check blob urls (e.g. YouTube/Instagram video, livestream, drm-protected content, etc)",
-		);
+async function readCapped(res) {
+	const parts = [];
+	let size = 0;
+	for await (const part of res.body ?? []) {
+		size += part.length;
+		if (size > MAX_BYTES) throw tooBig();
+		parts.push(part);
 	}
+	return new Blob(parts, { type: res.headers.get("content-type") || "" });
+}
 
+async function save(url) {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
 	if (Number(res.headers.get("content-length")) > MAX_BYTES) throw tooBig();
 
+	await send(() => readCapped(res), url);
+}
+
+const pending = new Map();
+
+async function receiveBlobChunk({ id, index, total, url, mime, data }) {
+	let upload = pending.get(id);
+	if (!upload) {
+		if (index !== 0) throw new Error("Upload was interrupted, please try again");
+		upload = { parts: [], size: 0 };
+		pending.set(id, upload);
+	}
+	try {
+		if (index !== upload.parts.length) throw new Error("Upload chunks arrived out of order");
+		const bytes = Uint8Array.fromBase64(data);
+		upload.size += bytes.length;
+		if (upload.size > MAX_BYTES) throw tooBig();
+		upload.parts.push(bytes);
+		if (upload.parts.length < total) return;
+
+		pending.delete(id);
+		const blob = new Blob(upload.parts, { type: mime });
+		await send(async () => blob, url);
+	} catch (err) {
+		pending.delete(id);
+		throw err;
+	}
+}
+
+async function send(getBlob, url) {
 	const tab = await chrome.tabs.create({ url: "https://synthid.com" });
 	let chunks = 0;
 	try {
-		const blob = await res.blob();
+		const blob = await getBlob();
 		if (blob.size > MAX_BYTES) throw tooBig();
 
 		const head = new Uint8Array(await blob.slice(0, 128).arrayBuffer());
@@ -93,9 +139,13 @@ async function save(url) {
 		await chrome.storage.local.set({
 			[`media${tab.id}`]: { ext, type: TYPES[ext], chunks, tabId: tab.id },
 		});
+
+		await chrome.tabs.get(tab.id).catch(() => {
+			throw new Error("The SynthID tab was closed before the file finished loading");
+		});
 	} catch (err) {
 		chrome.tabs.remove(tab.id).catch(() => {});
-		await chrome.storage.local.remove(chunkKeys(tab.id, chunks));
+		await chrome.storage.local.remove([`media${tab.id}`, ...chunkKeys(tab.id, chunks)]);
 		throw err;
 	}
 }
