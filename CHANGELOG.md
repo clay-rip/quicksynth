@@ -14,7 +14,9 @@
 <details>
 <summary>Release timeline</summary>
 
-- 2026-12-12: Submitted to Mozilla and Google
+<ol>
+  <li>2026-12-12: Submitted to Mozilla and Google</li>
+</ol>
 
 </details>
 
@@ -29,10 +31,12 @@
 <details>
 <summary>Release timeline</summary>
 
-- 2026-12-05: Submitted to Mozilla and Google
-- 2026-12-07: Rejected by Google for lacking a privacy policy. Fixed and re-submitted the same day.
-- 2026-12-09: Approved by Mozilla and published to Mozilla Add-ons
-- 2026-12-12: Approved by Google and published to the Chrome Web Store
+<ol>
+  <li>2026-12-05: Submitted to Mozilla and Google</li>
+  <li>2026-12-07: Rejected by Google for lacking a privacy policy. Fixed and re-submitted the same day.</li>
+  <li>2026-12-09: Approved by Mozilla and published to Mozilla Add-ons</li>
+  <li>2026-12-12: Approved by Google and published to the Chrome Web Store</li>
+</ol>
 
 </details>
 
