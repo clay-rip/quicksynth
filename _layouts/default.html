@@ -37,10 +37,12 @@
       {{ content }}
 
       {% if site.github.private != true and site.github.license %}
-      {% assign edit_dir = page.path | remove_last: page.name %}
-      {% assign edit_stem = page.name | remove_last: page.ext | upcase %}
+      {% assign edit_file = page.path | split: "/" | last %}
+      {% assign edit_dir = page.path | remove_last: edit_file %}
+      {% assign edit_ext = edit_file | split: "." | last %}
+      {% assign edit_stem = edit_file | remove_last: edit_ext | remove_last: "." | upcase %}
       <div class="mt-5 pt-3 border-gray-light border-top text-gray text-right footer">
-        This site is open source. <a href="https://codeberg.org/{{ site.github.repository_nwo }}/_edit/{{ site.github.source.branch }}/{{ edit_dir }}{{ edit_stem }}{{ page.ext }}">Improve this page</a>.
+        This site is open source. <a href="https://codeberg.org/{{ site.github.repository_nwo }}/_edit/{{ site.github.source.branch }}/{{ edit_dir }}{{ edit_stem }}.{{ edit_ext }}">Improve this page</a>.
       </div>
       {% endif %}
     </div>
