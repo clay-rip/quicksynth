@@ -1,5 +1,37 @@
 # QuickSynth Changelog
 
+## [1.2.0](https://codeberg.org/clay-rip/QuickSynth/releases/tag/v1.2.0)
+
+> [`d5ceceebb3`](https://codeberg.org/clay-rip/QuickSynth/src/commit/d5ceceebb3963f78d237c6907cbba824e59af8c0)
+
+### Added
+
+- Support for some temporary media (blob links)
+- Message asking you to reload the page when QuickSynth hasn't loaded on it yet
+
+### Changed
+
+- Raised minimum Firefox version from 133 to 136
+- Simplified how saved media is loaded into the SynthID page
+- The SynthID page is checked less often while waiting to upload
+
+### Fixed
+
+- Right-clicking a thumbnail with a decorative overlay (like a play button) could sometimes check the overlay instead of the media
+- Uploads failing on Firefox 133-135
+- Very large files from servers that don't report Content-Length being fully downloaded into memory before being rejected
+- Upload sometimes never starting if the media finished saving just as SynthID loads
+- Media being kept indefinitely when the SynthID tab is closed while the file was still being saved (separate from the fix in 1.1.0)
+
+<details>
+<summary>Release timeline</summary>
+
+<ul>
+  <li>2026-12-13: Submitted to Mozilla and Google</li>
+</ul>
+
+</details>
+
 ## [1.1.0](https://codeberg.org/clay-rip/QuickSynth/releases/tag/v1.1.0)
 
 > [`c2ffeb88ea`](https://codeberg.org/clay-rip/QuickSynth/src/commit/c2ffeb88eaccf835fb5bf75f47de883efcaf15b3)
