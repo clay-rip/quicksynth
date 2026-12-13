@@ -17,7 +17,7 @@
 
 <ul>
   <li>2026-12-12: Submitted to Mozilla and Google</li>
-</ol>
+</ul>
 
 </details>
 
@@ -39,7 +39,7 @@
   <li>2026-12-07: Rejected by Google for lacking a privacy policy. Fixed and re-submitted the same day.</li>
   <li>2026-12-09: Approved by Mozilla and published to Mozilla Add-ons</li>
   <li>2026-12-12: Approved by Google and published to the Chrome Web Store</li>
-</ol>
+</ul>
 
 </details>
 
