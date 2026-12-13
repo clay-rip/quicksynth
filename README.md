@@ -10,7 +10,8 @@ Right-click on any image, video, or music and detect if AI was involved with its
 
 Not an official Google DeepMind product.
 
-Privacy policy: <https://clay.is-a.dev/quicksynth/privacy>
+Privacy policy: <https://clay.is-a.dev/quicksynth/privacy>\
+Changelog: <https://clay.is-a.dev/quicksynth/changelog>
 
 ---
 
