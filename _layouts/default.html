@@ -37,8 +37,10 @@
       {{ content }}
 
       {% if site.github.private != true and site.github.license %}
+      {% assign edit_dir = page.path | remove_last: page.name %}
+      {% assign edit_stem = page.name | remove_last: page.ext | upcase %}
       <div class="mt-5 pt-3 border-gray-light border-top text-gray text-right footer">
-        This site is open source. <a href="https://codeberg.org/{{ site.github.repository_nwo }}/_edit/{{ site.github.source.branch }}/{{ page.path }}">Improve this page</a>.
+        This site is open source. <a href="https://codeberg.org/{{ site.github.repository_nwo }}/_edit/{{ site.github.source.branch }}/{{ edit_dir }}{{ edit_stem }}{{ page.ext }}">Improve this page</a>.
       </div>
       {% endif %}
     </div>
