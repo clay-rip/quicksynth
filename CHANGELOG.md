@@ -1,6 +1,6 @@
 # QuickSynth Changelog
 
-## 1.1.0 (c2ffeb88ea)
+## [1.1.0](https://codeberg.org/clay-rip/QuickSynth/releases/tag/v1.1.0) ([`c2ffeb88ea`](https://codeberg.org/clay-rip/QuickSynth/src/commit/c2ffeb88eaccf835fb5bf75f47de883efcaf15b3))
 
 ### Added
 - Prompt to sign in when you're signed out of SynthID
@@ -24,7 +24,7 @@
 </details>
 
 
-## 1.0.1 (91a59dac6f)
+## [1.0.1](https://codeberg.org/clay-rip/QuickSynth/releases/tag/v1.0.1) ([`91a59dac6f`](https://codeberg.org/clay-rip/QuickSynth/src/commit/91a59dac6feabd2745f9ae8af5d820098c01ae8e))
 
 ### Added
 - Privacy policy
@@ -46,7 +46,7 @@
 </details>
 
 
-## 1.0.0 (3c48f9124b)
+## 1.0.0 ([`3c48f9124b`](https://codeberg.org/clay-rip/QuickSynth/src/commit/3c48f9124b0030f8161ecbb3f052d45aace6d359))
 
 - Initial version (not published to stores)
 
