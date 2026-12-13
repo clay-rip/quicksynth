@@ -38,7 +38,7 @@
 
       {% if site.github.private != true and site.github.license %}
       <div class="mt-5 pt-3 border-gray-light border-top text-gray text-right footer">
-        This site is open source. {% github_edit_link "Improve this page" %}.
+        This site is open source. <a href="https://codeberg.org/{{ site.github.repository_nwo }}/_edit/{{ site.github.source.branch }}/{{ page.path }}">Improve this page</a>.
       </div>
       {% endif %}
     </div>
