@@ -17,6 +17,7 @@
 
 <ul>
   <li>2026-12-12: Submitted to Mozilla and Google</li>
+  <li>2026-12-12: Approved by Mozilla and published to Mozilla Add-ons</li>
 </ul>
 
 </details>
