@@ -14,6 +14,6 @@ Privacy policy: <https://clay.is-a.dev/quicksynth/PRIVACY>
 
 ---
 
-[![Available in the Chrome Web Store](https://developer.chrome.com/static/docs/webstore/branding/image/UV4C4ybeBTsZt43U4xis.png)](https://chromewebstore.google.com/detail/opnjjjhedahaiahfjjgbjhdeeanoambh/quicksynth-synthid-verifier)
+[![Available in the Chrome Web Store](https://developer.chrome.com/static/docs/webstore/branding/image/UV4C4ybeBTsZt43U4xis.png)](https://chromewebstore.google.com/detail/opnjjjhedahaiahfjjgbjhdeeanoambh/quicksynth-synthid-verifi)
 
 [![Get the add-on for Firefox](https://extensionworkshop.com/assets/img/documentation/publish/get-the-addon-178x60px.dad84b42.png)](https://addons.mozilla.org/en-US/firefox/addon/quicksynth-synthid-verifier/)
