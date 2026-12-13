@@ -11,6 +11,7 @@
 - A second right-click upload sending the wrong file to the wrong tab
 - Media being kept indefinitely if you closed the SynthID tab before the upload finished
 
+
 <details>
 <summary>Release timeline</summary>
 
@@ -20,6 +21,7 @@
 
 </details>
 
+
 ## 1.0.1 (91a59dac6f)
 
 ### Added
@@ -27,6 +29,7 @@
 
 ### Changed
 - Improved performance: the SynthID tab now opens immediately instead of waiting for the media to finish processing
+
 
 <details>
 <summary>Release timeline</summary>
@@ -39,6 +42,7 @@
 </ol>
 
 </details>
+
 
 ## 1.0.0 (3c48f9124b)
 
