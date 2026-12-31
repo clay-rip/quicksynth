@@ -1,5 +1,26 @@
 # QuickSynth Changelog
 
+## [1.3.0](https://codeberg.org/clay-rip/QuickSynth/releases/tag/v1.3.0)
+
+> [`e2226219a0`](https://codeberg.org/clay-rip/QuickSynth/src/commit/e2226219a0abd1c7b302ce2fe9749d84396654ae)
+
+### Added
+
+- Support for Meta Content Seal
+
+### Changed
+
+- Renamed extension to no longer reference SynthID
+
+<details>
+<summary>Release timeline</summary>
+
+<ul>
+  <li>2026-12-30: Submitted to Mozilla and Google</li>
+</ul>
+
+</details>
+
 ## [1.2.0](https://codeberg.org/clay-rip/QuickSynth/releases/tag/v1.2.0)
 
 > [`d5ceceebb3`](https://codeberg.org/clay-rip/QuickSynth/src/commit/d5ceceebb3963f78d237c6907cbba824e59af8c0)
