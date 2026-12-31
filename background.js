@@ -17,7 +17,25 @@ const TYPES = {
 	flac: "audio/flac",
 	aac: "audio/aac",
 	m4a: "audio/mp4",
+	m4v: "video/x-m4v",
+	oga: "audio/ogg",
+	opus: "audio/ogg",
 };
+
+const SERVICES = [
+	{
+		id: "synthid",
+		name: "SynthID",
+		url: "https://synthid.com",
+		exts: "jpg png bmp webp avif heic heif tiff gif mp4 mov webm wav mp3 ogg flac aac m4a".split(" "),
+	},
+	{
+		id: "meta",
+		name: "Meta",
+		url: "https://www.meta.com/actions/ai-content-check/",
+		exts: "jpg png gif webp mp4 m4v mov webm wav mp3 m4a aac ogg oga opus flac".split(" "),
+	},
+];
 const EXT_ALIASES = { jpeg: "jpg", tif: "tiff" };
 const MIME_ALIASES = {
 	"image/jpg": "jpg",
@@ -33,6 +51,8 @@ const MIME_ALIASES = {
 	"audio/x-aac": "aac",
 	"audio/x-m4a": "m4a",
 	"audio/m4a": "m4a",
+	"audio/opus": "opus",
+	"video/m4v": "m4v",
 	"application/ogg": "ogg",
 };
 
@@ -41,16 +61,23 @@ const CHUNK = 6 * 1024 * 1024;
 const chunkKeys = (tabId, n) => Array.from({ length: n }, (_, i) => `mediaChunk${tabId}_${i}`);
 
 chrome.runtime.onInstalled.addListener(() => {
-	chrome.contextMenus.create({
-		id: "synthid",
-		title: "Is this AI?",
-		contexts: ["all"],
+	// clear items left over from the previous version
+	chrome.contextMenus.removeAll(() => {
+		const items = [
+			...SERVICES.map((s) => ({ id: s.id, title: `Check with ${s.name}` })),
+			{ id: "all", title: "Check with both" },
+		];
+		for (const item of items) chrome.contextMenus.create({ ...item, contexts: ["all"] });
 	});
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 	try {
-		await chrome.tabs.sendMessage(tab.id, { type: "grab" }, { frameId: info.frameId });
+		await chrome.tabs.sendMessage(
+			tab.id,
+			{ type: "grab", service: info.menuItemId },
+			{ frameId: info.frameId },
+		);
 	} catch {
 		chrome.scripting
 			.executeScript({
@@ -67,7 +94,11 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 		return;
 	}
 	const job =
-		msg.type === "save" ? save(msg.url) : msg.type === "blob-chunk" ? receiveBlobChunk(msg) : null;
+		msg.type === "save"
+			? save(msg.url, msg.service)
+			: msg.type === "blob-chunk"
+				? receiveBlobChunk(msg)
+				: null;
 	if (!job) return;
 	job.then(
 		() => respond({ ok: true }),
@@ -87,17 +118,17 @@ async function readCapped(res) {
 	return new Blob(parts, { type: res.headers.get("content-type") || "" });
 }
 
-async function save(url) {
+async function save(url, service) {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
 	if (Number(res.headers.get("content-length")) > MAX_BYTES) throw tooBig();
 
-	await send(() => readCapped(res), url);
+	await send(await readCapped(res), url, service);
 }
 
 const pending = new Map();
 
-async function receiveBlobChunk({ id, index, total, url, mime, data }) {
+async function receiveBlobChunk({ id, index, total, url, mime, data, service }) {
 	let upload = pending.get(id);
 	if (!upload) {
 		if (index !== 0) throw new Error("Upload was interrupted, please try again");
@@ -114,38 +145,58 @@ async function receiveBlobChunk({ id, index, total, url, mime, data }) {
 
 		pending.delete(id);
 		const blob = new Blob(upload.parts, { type: mime });
-		await send(async () => blob, url);
+		await send(blob, url, service);
 	} catch (err) {
 		pending.delete(id);
 		throw err;
 	}
 }
 
-async function send(getBlob, url) {
-	const tab = await chrome.tabs.create({ url: "https://synthid.com" });
-	let chunks = 0;
+// detect the type before opening anything
+async function send(blob, url, service) {
+	const head = new Uint8Array(await blob.slice(0, 128).arrayBuffer());
+	const ext = detectExt(head, blob.type, url);
+	if (!ext) {
+		throw new Error("Unsupported file type. Supported: " + Object.keys(TYPES).join(", ").toUpperCase());
+	}
+
+	const wanted = SERVICES.filter((s) => service === "all" || s.id === service);
+	const targets = wanted.filter((s) => s.exts.includes(ext));
+	if (!targets.length) throw new Error(`${wanted[0].name} doesn't support .${ext} files`);
+
+	const tabs = await openTabs(targets.map((s) => s.url));
+	await Promise.all(tabs.map((tab) => deliver(tab.id, blob, ext)));
+}
+
+async function openTabs([first, second]) {
+	const left = await chrome.tabs.create({ url: first });
+	if (!second) return [left];
+
+	let right;
 	try {
-		const blob = await getBlob();
-		if (blob.size > MAX_BYTES) throw tooBig();
+		right = await chrome.tabs.create({ url: second, splitWithTabId: left.id });
+	} catch (err) {
+		// split view needs Chrome 155+, otherwise use a normal background tab
+		console.warn("couldn't open split view:", err);
+		right = await chrome.tabs.create({ url: second, active: false });
+	}
+	return [left, right];
+}
 
-		const head = new Uint8Array(await blob.slice(0, 128).arrayBuffer());
-		const ext = detectExt(head, blob.type, url);
-		if (!ext) {
-			throw new Error("Unsupported file type. Supported: " + Object.keys(TYPES).join(", ").toUpperCase());
-		}
-
-		chunks = Math.ceil(blob.size / CHUNK);
-		await writeChunks(tab.id, blob, chunks);
+async function deliver(tabId, blob, ext) {
+	const chunks = Math.ceil(blob.size / CHUNK);
+	try {
+		await writeChunks(tabId, blob, chunks);
 		await chrome.storage.local.set({
-			[`media${tab.id}`]: { ext, type: TYPES[ext], chunks, tabId: tab.id },
+			[`media${tabId}`]: { ext, type: TYPES[ext], chunks, tabId },
 		});
 
-		await chrome.tabs.get(tab.id).catch(() => {
-			throw new Error("The SynthID tab was closed before the file finished loading");
+		await chrome.tabs.get(tabId).catch(() => {
+			throw new Error("The checker tab was closed before the file finished loading");
 		});
 	} catch (err) {
-		chrome.tabs.remove(tab.id).catch(() => {});
-		await chrome.storage.local.remove([`media${tab.id}`, ...chunkKeys(tab.id, chunks)]);
+		chrome.tabs.remove(tabId).catch(() => {});
+		await chrome.storage.local.remove([`media${tabId}`, ...chunkKeys(tabId, chunks)]);
 		throw err;
 	}
 }
@@ -172,9 +223,14 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 chrome.runtime.onStartup.addListener(() => chrome.storage.local.clear());
 
 function detectExt(head, mime, url) {
-	const hint = extFromMime(mime) || extFromUrl(url);
+	const fromMime = extFromMime(mime);
+	const fromUrl = extFromUrl(url);
 	const magic = sniff(head);
-	if (magic === "mp4" && (hint === "m4a" || hint === "mov")) return hint;
+	// some extensions share a container, so the name or mime type has to tell them apart
+	const variants = { mp4: ["m4a", "mov", "m4v"], ogg: ["oga", "opus"] }[magic];
+	const variant = [fromMime, fromUrl].find((e) => variants?.includes(e));
+	if (variant) return variant;
+	const hint = fromMime || fromUrl;
 	return magic || (hint && Object.hasOwn(TYPES, hint) ? hint : null);
 }
 
